@@ -1,0 +1,39 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "break_minutes": {
+      "type": "integer",
+      "label": "Break interval",
+      "description": "Minutes between eye breaks",
+      "default": 20,
+      "min": 5,
+      "max": 60,
+      "step": 1
+    },
+    "break_seconds": {
+      "type": "integer",
+      "label": "Break length",
+      "description": "Length of an eye break in seconds",
+      "default": 20,
+      "min": 10,
+      "max": 60,
+      "step": 1
+    },
+    "blink_seconds": {
+      "type": "integer",
+      "label": "Blink interval",
+      "description": "Seconds between blink reminders, 0 to turn them off",
+      "default": 25,
+      "min": 0,
+      "max": 120,
+      "step": 5
+    },
+    "accent_color": {
+      "type": "color",
+      "label": "Accent color",
+      "description": "Color used for highlights and the progress bar",
+      "default": "#00E5FFFF"
+    }
+  }
+}

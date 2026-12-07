@@ -1,0 +1,25 @@
+sourcecode:
+  type: git
+  location:
+    origin: https://github.com/intello21/eye-rest.git
+    commit_sha: TO_BE_FILLED_AFTER_PUSH  # v1.0.0, 40-char SHA of the submitted commit
+
+category: utilities
+
+short_description: "Blink reminders and 20-20-20 eye breaks for screen workers"
+
+description: "@README.md"
+
+controls:
+  ok: "Press: start an eye break immediately"
+  start: "Press: pause or resume all reminders"
+  encoder: "Turn: postpone (+5 min) or advance (-5 min) the next break"
+  back: "Press: exit the app"
+
+changelog: |
+  Initial release of Eye Rest for BUSY Bar.
+
+screenshots:
+  - screenshots/1.png
+  - screenshots/2.png
+  - screenshots/3.png
