@@ -14,6 +14,7 @@ interface Cfg {
   breakSec: number;
   blinkSec: number;
   accent: string; // #RRGGBB
+  useMetres: boolean;
 }
 
 const DEF: Cfg = {
@@ -21,6 +22,7 @@ const DEF: Cfg = {
   breakSec: 20,
   blinkSec: 25,
   accent: "#00E5FF",
+  useMetres: false,
 };
 
 let cfg: Cfg = { ...DEF };
@@ -46,6 +48,7 @@ async function loadCfg(): Promise<void> {
       breakSec: clamp(v.break_seconds, 10, 60, DEF.breakSec),
       blinkSec: clamp(v.blink_seconds, 0, 120, DEF.blinkSec),
       accent: col6(v.accent_color, DEF.accent),
+      useMetres: v.use_metres === true,
     };
   } catch {
     cfg = { ...DEF };
@@ -222,6 +225,12 @@ function getIdleXpm(): string {
 /* ── Render ──────────────────────────────────────────────────── */
 
 const TRANS = "#00000000";
+const LED_OFF = "#000000FF";
+
+/** LED colour waiting to ride along with the next draw that carries elements. */
+let pendingLed: string | null = null;
+/** Delayed LED-off timer (lets the notification animation play out). */
+let ledOffTimer: ReturnType<typeof setTimeout> | undefined;
 
 function report(err: unknown): void {
   console.error(`${APP}: ${err instanceof Error ? err.message : String(err)}`);
@@ -236,7 +245,6 @@ async function render(): Promise<void> {
   let t2Color: string;
   let t2Y = 11;
   let t2Font: "tiny" | "small" = "tiny";
-  let led: string;
 
   const accentA = `${cfg.accent}FF`;
 
@@ -246,23 +254,20 @@ async function render(): Promise<void> {
     t1Color = TRANS;
     t2Text = "";
     t2Color = TRANS;
-    led = accentA;
   } else if (screen === "break") {
     bmpData = breakBgXpm;
-    t1Text = "LOOK 20ft";
+    t1Text = cfg.useMetres ? "LOOK 6m" : "LOOK 20ft";
     t1Color = accentA;
     t2Text = String(breakCountdown);
     t2Font = "small";
     t2Color = "#FFFFFFFF";
     t2Y = 12;
-    led = "#FF4400FF";
   } else if (paused) {
     bmpData = getIdleXpm();
     t1Text = "PAUSED";
     t1Color = "#FFFFFF80";
     t2Text = `${breaks} break${breaks !== 1 ? "s" : ""}`;
     t2Color = "#FFFFFF60";
-    led = "#444444FF";
   } else {
     bmpData = getIdleXpm();
     const totalSec = Math.max(0, Math.ceil(breakRemMs / 1000));
@@ -272,7 +277,6 @@ async function render(): Promise<void> {
     t1Color = accentA;
     t2Text = `${breaks} break${breaks !== 1 ? "s" : ""}`;
     t2Color = "#FFFFFF80";
-    led = accentA;
   }
 
   const bmpEl: XpmBitmapElement = {
@@ -306,12 +310,35 @@ async function render(): Promise<void> {
     display: "front",
   };
 
-  await device.DisplayDraw({
+  const payload: Parameters<typeof device.DisplayDraw>[0] = {
     application_name: APP,
     priority: PRI,
-    led_notification_color: led,
     elements: [bmpEl, t1El, t2El],
-  });
+  };
+  if (pendingLed !== null) {
+    payload.led_notification_color = pendingLed;
+    pendingLed = null;
+  }
+  await device.DisplayDraw(payload);
+}
+
+/**
+ * Queue the LED notification and the matching switch-off.
+ *
+ * The firmware ignores `led_notification_color` on a draw that carries no
+ * elements, so the colour has to travel with a real frame.
+ */
+function scheduleLed(color: string, durationMs: number): void {
+  cancelLedOff();
+  pendingLed = color;
+  ledOffTimer = setTimeout(() => {
+    if (stopped) return;
+    pendingLed = LED_OFF;
+  }, durationMs);
+}
+
+function cancelLedOff(): void {
+  if (ledOffTimer !== undefined) { clearTimeout(ledOffTimer); ledOffTimer = undefined; }
 }
 
 /* ── Timer engine ────────────────────────────────────────────── */
@@ -326,12 +353,14 @@ function cancel(): void {
     clearTimeout(timer);
     timer = undefined;
   }
+  cancelLedOff();
 }
 
 function enterBreak(): void {
   screen = "break";
   breakStartedAt = Date.now();
   breakCountdown = cfg.breakSec;
+  scheduleLed("#FF4400FF", cfg.breakSec * 1000 + 500);
 }
 
 function exitBreak(): void {
@@ -345,6 +374,7 @@ function exitBreak(): void {
 function enterBlink(): void {
   screen = "blink";
   blinkFrame = 0;
+  scheduleLed(`${cfg.accent}FF`, 2500);
 }
 
 function exitBlink(): void {
@@ -398,7 +428,7 @@ async function tick(): Promise<void> {
   /* ── Schedule next tick, compensating for render time ── */
   const renderMs = Date.now() - t0;
   let interval: number;
-  if (screen === "blink") interval = 180;
+  if (screen === "blink") interval = 220;
   else if (screen === "break") interval = 500;
   else interval = 1000;
 
@@ -435,7 +465,12 @@ function main(): void {
       cancel();
       setTimeout(() => {
         unbind();
-        void device.DisplayClear({ application_name: APP }).catch(report);
+        void device.DisplayDraw({
+          application_name: APP,
+          priority: PRI,
+          led_notification_color: LED_OFF,
+          elements: [],
+        }).then(() => device.DisplayClear({ application_name: APP })).catch(report);
       }, 0);
       return;
     }
